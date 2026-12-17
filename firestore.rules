@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function masuk() { return request.auth != null; }
+    function profil() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function admin() { return masuk() && profil().role == 'admin'; }
+
+    match /users/{uid} {
+      allow read: if masuk() && (request.auth.uid == uid || admin());
+      allow create: if masuk() && request.auth.uid == uid
+        && request.resource.data.role == 'jemaat' && request.resource.data.jemaatId == uid;
+      allow update: if admin() || (masuk() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama']));
+      allow delete: if admin();
+    }
+    match /jemaat/{id} {
+      allow read: if masuk() && (admin() || profil().jemaatId == id);
+      allow create: if admin() || (masuk() && request.auth.uid == id && request.resource.data.status == 'Baru');
+      allow update: if admin() || (masuk() && profil().jemaatId == id
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama','jk','tglLahir','telp','alamat','email']));
+      allow delete: if admin();
+    }
+    match /jadwal/{id}    { allow read: if true; allow write: if admin(); }
+    match /agenda/{id}    { allow read: if true; allow write: if admin(); }
+    match /berita/{id}    { allow read: if true; allow write: if admin(); }
+    match /settings/{id}  { allow read: if true; allow write: if admin(); }
+    match /pengumuman/{id}{ allow read: if masuk(); allow write: if admin(); }
+    match /pelayanan/{id} { allow read: if masuk(); allow write: if admin(); }
+    match /keuangan/{id}  { allow read: if admin() || (masuk() && resource.data.jemaatId == profil().jemaatId); allow write: if admin(); }
+    match /absensi/{id}   { allow read: if admin() || (masuk() && resource.data.jemaatId == profil().jemaatId); allow write: if admin(); }
+    match /surat/{id}     { allow read, write: if admin(); }
+    match /pesan/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['nama','kontak','isi','tanggal'])
+        && request.resource.data.nama is string && request.resource.data.nama.size() <= 100
+        && request.resource.data.kontak is string && request.resource.data.kontak.size() <= 100
+        && request.resource.data.isi is string && request.resource.data.isi.size() <= 2000
+        && request.resource.data.tanggal is string && request.resource.data.tanggal.size() == 10;
+      allow read, delete: if admin();
+    }
+  }
+}
